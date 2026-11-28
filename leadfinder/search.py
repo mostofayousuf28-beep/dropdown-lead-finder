@@ -50,7 +50,10 @@ class Search:
                 return [{"title": r.get("title", ""), "url": r.get("href", ""), "snippet": r.get("body", "")}
                         for r in rows if r.get("href")]
             except Exception as e:  # noqa: BLE001
-                log.info("ddgs miss (%s)", str(e)[:80])
+                if "no results" in str(e).lower():
+                    self.stats["ddgs"] += 1
+                    return []  # a real empty answer, not a blocked search
+                log.info("ddgs error (%s)", str(e)[:80])
                 time.sleep(4 * (attempt + 1))
         self._ddgs_fail += 1
         return []
