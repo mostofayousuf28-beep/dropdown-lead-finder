@@ -49,7 +49,7 @@ Sheet ready: **Dropdown Digital — Website Leads**
 ### 4. Test run
 Repo → **Actions → Daily Lead Finder → Run workflow**. Choto test-er jonno `bd = 2`, `intl = 1` dao. 10-15 min-e Sheet-e lead chole ashbe.
 
-Ar kichu lagbe na. Protidin Dhaka somoy 11:50-e nijei start hobe, ar 12:00-er moddhe lead chole ashbe.
+Ar kichu lagbe na. Protidin Dhaka somoy 11:20-e nijei start hobe, ar 12:00-er moddhe lead chole ashbe.
 
 ## Customize
 Sob `config.yaml`-e:
@@ -62,7 +62,7 @@ Sob `config.yaml`-e:
 Code protibar nijei check kore kon notun Gemini Flash model available, tarpor seta use kore. Nirdishto model chaile repo **Settings → Variables → `GEMINI_MODEL`** set koro.
 
 ## Note
-- Proti run-e Gemini-te ~60-80 call lage (Flash-Lite free limit-er bhitore), run 10-20 min chole.
+- Proti run-e Gemini-te ~60-80 call lage (Flash-Lite free limit-er bhitore), run prai 30 min chole.
 - AI-er deya contact info pathanor age ekbar check kore nio. "Sources" column-e link deya thake.
 - Actions log-e kono contact info print hoy na. Tobu lead data private rakhte repo **private** kore rakha bhalo.
 
