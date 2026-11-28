@@ -54,7 +54,7 @@ Sob `config.yaml`-e:
 - `min_opportunity_score`: weak website-er threshold
 - `dm_language`, `sender`: DM-er bhasha, sign-off naam
 
-Model change korte chaile repo **Settings → Variables → `GEMINI_MODEL`** (default `gemini-2.5-flash`).
+Code protibar nijei check kore kon notun Gemini Flash model available, tarpor seta use kore. Nirdishto model chaile repo **Settings → Variables → `GEMINI_MODEL`** set koro.
 
 ## Note
 - Gemini free tier-e (~10 request/min) proti run-e prai 45-60 call lage, tai run 10-15 min chole.

@@ -11,16 +11,17 @@ from google.genai import types
 
 log = logging.getLogger(__name__)
 
-DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"]
+DEFAULT_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
 
 
 class Gemini:
     def __init__(self, api_key=None, models=None, delay=None):
         self.client = genai.Client(api_key=api_key or os.environ["GEMINI_API_KEY"])
         env_model = os.environ.get("GEMINI_MODEL", "").strip()
-        self.models = ([env_model] if env_model else []) + [
-            m for m in (models or DEFAULT_MODELS) if m != env_model
-        ]
+        found = discover_models(self.client)
+        log.info("Gemini models to try: %s", ", ".join(found[:4]) or "defaults")
+        ordered = ([env_model] if env_model else []) + found + list(models or DEFAULT_MODELS)
+        self.models = list(dict.fromkeys(m for m in ordered if m))
         # Free tier is ~10 requests/minute, so wait between calls.
         self.delay = float(delay if delay is not None else os.environ.get("GEMINI_DELAY", 7))
         self.calls = 0
@@ -55,6 +56,8 @@ class Gemini:
                     msg = str(e)
                     if "404" in msg or "not found" in msg.lower() or "not supported" in msg.lower():
                         log.warning("Model %s unavailable, trying next", model)
+                        if model in self.models and len(self.models) > 1:
+                            self.models.remove(model)  # don't waste calls on it again
                         break
                     wait = 20 * (attempt + 1) if ("429" in msg or "RESOURCE_EXHAUSTED" in msg) else 5 * (attempt + 1)
                     log.warning("Gemini error (%s), retry in %ss", msg[:120], wait)
@@ -74,6 +77,33 @@ class Gemini:
         if data is None:
             raise ValueError("Could not parse JSON from Gemini")
         return data
+
+
+def _version(name):
+    m = re.search(r"gemini-(\d+(?:\.\d+)?)", name)
+    return float(m.group(1)) if m else 0.0
+
+
+def discover_models(client):
+    """Ask the API which Flash text models this key can use, newest first.
+    Stable models before previews, full Flash before Flash-Lite."""
+    skip = ("image", "tts", "audio", "live", "embedding", "thinking", "exp", "robotics", "computer", "native")
+    names = []
+    try:
+        for m in client.models.list():
+            name = (m.name or "").replace("models/", "")
+            actions = getattr(m, "supported_actions", None) or []
+            if "flash" not in name or any(s in name for s in skip):
+                continue
+            if actions and "generateContent" not in actions:
+                continue
+            names.append(name)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Could not list models: %s", str(e)[:120])
+        return []
+    names = [n for n in names if "latest" not in n]
+    names.sort(key=lambda n: ("preview" in n, "lite" in n, -_version(n), len(n)))
+    return names
 
 
 def parse_json(text, expect=list):
