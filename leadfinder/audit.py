@@ -128,11 +128,13 @@ def audit(url):
         issues.append("No clear contact/WhatsApp/booking action"); score += 8
 
     emails = set(EMAIL_RE.findall(html))
-    for path in ("/contact", "/contact-us", "/about", "/about-us"):
+    texts = [visible_text(html)[:1200]]
+    for path in ("/contact", "/contact-us", "/about", "/about-us", "/team"):
         try:
             rr, _ = _fetch(urljoin(final, path), timeout=8)
-            if rr.status_code < 400:
+            if rr.status_code < 400 and rr.url.rstrip("/") != final.rstrip("/"):
                 emails.update(EMAIL_RE.findall(rr.text or ""))
+                texts.append(f"--- {path} ---\n" + visible_text(rr.text or "")[:1000])
         except Exception:  # noqa: BLE001
             pass
     emails = sorted(e for e in emails if not e.lower().endswith((".png", ".jpg", ".webp", ".gif", ".svg"))
@@ -140,7 +142,14 @@ def audit(url):
 
     status = "Weak website" if score >= 35 else "Decent website"
     return {"status": status, "score": min(score, 100), "issues": issues or ["Looks OK"],
-            "emails": emails[:6], "final_url": final}
+            "emails": emails[:6], "final_url": final, "text": "\n".join(texts)[:3500]}
+
+
+def visible_text(html):
+    html = re.sub(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", html or "")
+    html = re.sub(r"(?s)<[^>]+>", " ", html)
+    html = re.sub(r"&nbsp;|&amp;|&#\d+;", " ", html)
+    return re.sub(r"\s+", " ", html).strip()
 
 
 def is_live(url):

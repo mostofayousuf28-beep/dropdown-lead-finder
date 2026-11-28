@@ -18,6 +18,7 @@ import yaml
 from . import audit as auditor
 from . import prompts
 from .gemini import Gemini
+from .search import Search, fmt
 from .sheet import HEADERS, Sheet, norm
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -68,8 +69,9 @@ class Planner:
 
 # ---------------------------------------------------------------- pipeline
 class Finder:
-    def __init__(self, cfg, gem, seen_keys, seen_domains, seen_names):
+    def __init__(self, cfg, gem, seen_keys, seen_domains, seen_names, search=None):
         self.cfg, self.g = cfg, gem
+        self.s = search or Search()
         self.keys, self.domains = set(seen_keys), set(seen_domains)
         self.exclude = list(seen_names)[-80:]
         self.min_score = cfg["daily"]["min_opportunity_score"]
@@ -87,12 +89,22 @@ class Finder:
         self.exclude.append(c.get("name", ""))
 
     def discover(self, slot):
+        q1 = f"{slot['niche']} in {slot['place']}"
+        q2 = f"{slot['niche']} {slot['place']} facebook page"
+        seen, results = set(), []
+        for r in self.s.query(q1, 10) + self.s.query(q2, 8):
+            if r["url"] not in seen:
+                seen.add(r["url"])
+                results.append(r)
+        if not results:
+            log.warning("No search results for %s / %s", slot["niche"], slot["place"])
+            return []
         prompt = prompts.DISCOVER.format(
             agency=self.cfg["sender"]["agency"], n=self.cfg["daily"]["candidates_per_search"],
-            niche=slot["niche"], place=slot["place"],
-            exclude=", ".join(x for x in self.exclude if x) or "none")
+            niche=slot["niche"], place=slot["place"], results=fmt(results, 5000),
+            exclude=", ".join(x for x in self.exclude[-60:] if x) or "none")
         try:
-            items = self.g.ask_json(prompt, search=True, expect=list)
+            items = self.g.ask_json(prompt, expect=list)
         except Exception as e:  # noqa: BLE001
             log.warning("Discovery failed for %s / %s: %s", slot["niche"], slot["place"], e)
             return []
@@ -106,34 +118,42 @@ class Finder:
             if not c.get("city"):
                 c["city"] = slot["place"].split(",")[-2].strip() if "," in slot["place"] else ""
             c.update(market=slot["market"], niche=slot["niche"], slot_place=slot["place"])
-            if self.is_dup(c):
-                continue
-            a = auditor.audit(c.get("website"))
-            c["audit"] = a
-            if a["score"] >= self.min_score:
+            if not self.is_dup(c):
                 out.append(c)
-        out.sort(key=lambda c: c["audit"]["score"], reverse=True)
         return out
 
     def enrich(self, c):
-        a = c["audit"]
+        """Search the business, find its official links + decision maker, then audit its site."""
+        name, city = c.get("name", ""), c.get("city", "")
+        results = self.s.query(f'"{name}" {city}', 8)
+        results += self.s.query(f'"{name}" owner OR founder OR CEO OR "managing director"', 6)
+        a = auditor.audit(c.get("website")) if c.get("website") else None
         prompt = prompts.ENRICH.format(
-            name=c.get("name"), category=c.get("category") or c["niche"], area=c.get("area") or "-",
-            city=c.get("city") or "-", country=c.get("country"), website=c.get("website") or "none",
-            facebook=c.get("facebook") or "unknown", instagram=c.get("instagram") or "unknown",
-            site_emails=", ".join(a["emails"]) or "none")
+            name=name, category=c.get("category") or c["niche"], area=c.get("area") or "-",
+            city=city or "-", country=c.get("country"), website=c.get("website") or "unknown",
+            facebook=c.get("facebook") or "unknown", results=fmt(results, 4500),
+            site_text=(a or {}).get("text", "") or "(none)",
+            site_emails=", ".join((a or {}).get("emails", [])) or "none")
         try:
-            e = self.g.ask_json(prompt, search=True, expect=dict)
+            e = self.g.ask_json(prompt, expect=dict)
         except Exception as ex:  # noqa: BLE001
             log.warning("Enrichment failed: %s", ex)
             e = {}
-        e = {k: val(v) if k != "sources" else v for k, v in e.items()}
-        # personal email must not be a generic inbox
+        e = {k: (val(v) if k != "sources" else v) for k, v in e.items()}
+
+        # adopt a newly found official website and audit it
+        site = e.get("website")
+        if site and not auditor.is_social_only(site) and auditor.domain_of(site) != auditor.domain_of(c.get("website")):
+            c["website"] = site
+            a = auditor.audit(site)
+        if a is None:
+            a = auditor.audit(c.get("website"))
+        c["audit"] = a
+
         pe = e.get("personal_email", "")
         if pe and auditor.is_generic_email(pe):
             e["generic_email"] = e.get("generic_email") or pe
             e["personal_email"] = ""
-        # emails scraped from their website
         site_personal = [m for m in a["emails"] if not auditor.is_generic_email(m)]
         site_generic = [m for m in a["emails"] if auditor.is_generic_email(m)]
         if not e.get("personal_email") and site_personal:
@@ -143,8 +163,6 @@ class Finder:
         for k in ("facebook", "instagram"):
             if not e.get(k) and c.get(k):
                 e[k] = c[k]
-        if not e.get("business_phone") and c.get("phone"):
-            e["business_phone"] = c["phone"]
         c["enrich"] = e
         return e
 
@@ -156,6 +174,9 @@ class Finder:
     def contactable(e):
         return any(e.get(f) for f in CONTACT_FIELDS)
 
+    def qualifies(self, c):
+        return c["audit"]["score"] >= self.min_score and self.contactable(c["enrich"]) and not self.is_dup(c)
+
     def pitch(self, c):
         e = c.get("enrich", {})
         lead = dict(c, decision_maker=e.get("decision_maker"), role=e.get("role"))
@@ -165,29 +186,43 @@ class Finder:
             lead=prompts.lead_json(lead), issues="; ".join(c["audit"]["issues"]),
             language=self.cfg["dm_language"][c["market"]])
         try:
-            p = self.g.ask_json(prompt, search=True, expect=dict, temperature=0.7)
+            p = self.g.ask_json(prompt, expect=dict, temperature=0.7)
         except Exception as ex:  # noqa: BLE001
             log.warning("Pitch failed: %s", ex)
             p = {}
+        insp = p.pop("inspiration", None) or []
         p = {k: val(v) for k, v in p.items()}
-        p["inspiration"] = ""
-        url = auditor.clean_url(p.get("inspiration_url"))
-        if url and auditor.is_live(url):
-            p["inspiration"] = url + (" | " + p["inspiration_why"] if p.get("inspiration_why") else "")
+        live = []
+        for item in insp if isinstance(insp, list) else []:
+            if not isinstance(item, dict):
+                continue
+            url = auditor.clean_url(item.get("url"))
+            if url and auditor.is_live(url):
+                live.append(url + (" | " + val(item.get("why")) if item.get("why") else ""))
+            if len(live) == 2:
+                break
+        p["inspiration"] = "\n".join(live)
         c["pitch"] = p
 
     def pick_from_slot(self, cands, reserve):
-        """Enrich up to 2 candidates; prefer one with a personal contact."""
-        fallback = None
-        for i, c in enumerate(cands[:2]):
+        """Enrich up to 3 candidates; take the first with a personal contact,
+        else the best contactable one. Other good ones go to the reserve."""
+        good = []
+        for c in cands[:3]:
+            if self.is_dup(c):
+                continue
             e = self.enrich(c)
+            if not self.qualifies(c):
+                continue
             if self.has_personal(e):
-                reserve.extend(x for j, x in enumerate(cands) if j != i)
+                reserve.extend(good)
                 return c
-            if fallback is None and self.contactable(e):
-                fallback = c
-        reserve.extend(x for x in cands if x is not fallback)
-        return fallback
+            good.append(c)
+        if not good:
+            return None
+        good.sort(key=lambda c: c["audit"]["score"], reverse=True)
+        reserve.extend(good[1:])
+        return good[0]
 
 
 def to_row(c, today):
@@ -252,7 +287,7 @@ def run(args):
             if len(found[s["market"]]) >= need[s["market"]]:
                 continue
             cands = [c for c in f.discover(s) if not f.is_dup(c)]
-            log.info("  %s | %s | %s -> %d weak-site candidates", s["market"], s["niche"], s["place"], len(cands))
+            log.info("  %s | %s | %s -> %d candidates", s["market"], s["niche"], s["place"], len(cands))
             c = f.pick_from_slot(cands, reserve) if cands else None
             if c:
                 f.remember(c)
@@ -264,8 +299,7 @@ def run(args):
             for c in pool:
                 if len(found[market]) >= need[market]:
                     break
-                e = c.get("enrich") or f.enrich(c)
-                if f.contactable(e):
+                if f.qualifies(c):
                     f.remember(c)
                     found[market].append(c)
             reserve = [c for c in reserve if not f.is_dup(c)]
@@ -291,7 +325,8 @@ def run(args):
     else:
         sheet.append(rows)
         sheet.log_run([today.isoformat(), len(found["BD"]), len(found["INTL"]), g.calls, note])
-    log.info("Done: %d BD + %d international leads, %d Gemini calls", len(found["BD"]), len(found["INTL"]), g.calls)
+    log.info("Done: %d BD + %d international leads, %d Gemini calls, search %s",
+             len(found["BD"]), len(found["INTL"]), g.calls, f.s.stats)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:

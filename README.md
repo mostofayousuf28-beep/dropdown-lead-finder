@@ -14,9 +14,9 @@ Ager kono lead abar ashbe na (naam + desh ar website domain diye check kore).
 
 ## Kivabe kaj kore
 1. `config.yaml` theke ajker jonno 15 ta slot banay. Prottekta slot-e ekta niche ar ekta jayga thake, ar proti din niche mix hoy.
-2. **Gemini + Google Search** prottek slot-e candidate business khuje (AI Studio-r free key, billing lage na).
-3. Code nijei candidate-er website audit kore ar weak gulo rakhe.
-4. Gemini abar search kore decision maker-er contact khuje. Personal contact pele oi lead-ke age rakhe.
+2. Code nijei web search kore (DuckDuckGo/ddgs free; kaj na korle **Tavily** free plan). Gemini-r free tier-e Google Search grounding nai, tai search Gemini-ke diye kora hoy na.
+3. **Gemini Flash-Lite** (free: din-e ~500 request) search result pore candidate business ber kore.
+4. Prottek candidate-er jonno abar search + tader website-er About/Contact page pore decision maker-er contact khuje, ar website audit kore. Personal contact pele oi lead-ke age rakhe.
 5. Pitch, DM, email ar demo idea likhe Sheet-e append kore. "Run Log" tab-e din-er hisab thake.
 
 ## Setup (ekbar korlei hobe)
@@ -25,6 +25,11 @@ Ager kono lead abar ashbe na (naam + desh ar website domain diye check kore).
 1. https://aistudio.google.com/apikey → **Create API key**
 2. Repo → **Settings → Secrets and variables → Actions → New repository secret**
    - Name: `GEMINI_API_KEY`, Value: key-ta
+
+### 1b. Tavily key (free, card lage na)
+1. https://app.tavily.com → Google diye sign up → dashboard theke API key copy
+2. GitHub secret: Name `TAVILY_API_KEY`
+(Mashe 1000 search free. Code din-e max 30 ta Tavily search kore, baki free DuckDuckGo diye.)
 
 ### 2. Google service account (Sheet-e lekhar jonno; billing lage na)
 1. https://console.cloud.google.com → upore project dropdown → **New project** (naam: `lead-finder`)
@@ -57,7 +62,7 @@ Sob `config.yaml`-e:
 Code protibar nijei check kore kon notun Gemini Flash model available, tarpor seta use kore. Nirdishto model chaile repo **Settings → Variables → `GEMINI_MODEL`** set koro.
 
 ## Note
-- Gemini free tier-e (~10 request/min) proti run-e prai 45-60 call lage, tai run 10-15 min chole.
+- Proti run-e Gemini-te ~60-80 call lage (Flash-Lite free limit-er bhitore), run 10-20 min chole.
 - AI-er deya contact info pathanor age ekbar check kore nio. "Sources" column-e link deya thake.
 - Actions log-e kono contact info print hoy na. Tobu lead data private rakhte repo **private** kore rakha bhalo.
 

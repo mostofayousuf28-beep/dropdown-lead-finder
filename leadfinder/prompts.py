@@ -1,55 +1,58 @@
-"""Prompts sent to Gemini."""
+"""Prompts sent to Gemini. Search is done by our own code; the model only reads results."""
 import json
 
 DISCOVER = """You are a lead researcher for {agency}, a web design and development agency.
-Use Google Search to find {n} real, currently operating "{niche}" businesses in {place}.
+Below are web search results for "{niche}" businesses in {place}.
 
-We want businesses that would clearly benefit from a new website:
-- they have NO website (only a Facebook/Instagram page or Google Maps listing), OR
-- their website is outdated, broken, not mobile friendly, very basic, or made on a cheap free builder.
+From these results, pick up to {n} real, independent, currently operating businesses that would
+benefit from a new website: they have NO website (only Facebook/Instagram/Google Maps), or their site
+looks outdated, broken or very basic. Prefer small and mid-sized businesses with signs of activity
+and budget (reviews, active social pages, branches, premium products).
+Skip big chains, franchises, marketplaces, directories/listing sites themselves, government bodies, NGOs.
+Do NOT include: {exclude}
 
-Prefer small and mid-sized independent businesses that show real activity and some budget
-(good reviews, active social media, several branches, premium products or services).
-Skip big chains, franchises, marketplaces, government bodies, NGOs, and anyone whose website is already modern.
-Do NOT include these businesses (already in our list): {exclude}
+Use only names that appear in the results. Never invent names, links or details. If a result is a
+"top 10" or directory page, you may take business names listed in its snippet.
 
-Only include businesses you actually found in the search results. Never invent names, links or details.
+SEARCH RESULTS:
+{results}
 
 Return ONLY a JSON array (no prose, no code fences). Each item:
 {{"name": "", "category": "", "area": "", "city": "", "country": "",
   "website": "url or null", "facebook": "url or null", "instagram": "url or null",
-  "google_maps": "url or null", "phone": "or null",
-  "activity_signals": "short, e.g. 4.6 stars from 300 reviews, active Facebook page",
-  "why_needs_website": "short"}}
+  "activity_signals": "short, from the results", "why_needs_website": "short"}}
 """
 
-ENRICH = """Find the decision maker of this business so a web agency can contact them directly.
+ENRICH = """Find the official links and the decision maker of this business, using ONLY the text below.
 
 Business: {name} ({category})
 Location: {area}, {city}, {country}
-Website: {website}
-Facebook: {facebook}
-Instagram: {instagram}
+Known website: {website}
+Known Facebook: {facebook}
+
+SEARCH RESULTS:
+{results}
+
+TEXT FROM THEIR WEBSITE (may be empty):
+{site_text}
+
 Emails found on their website: {site_emails}
 
-Use Google Search. Look for the owner, founder, co-founder, CEO, managing director, director,
-general manager or marketing manager. Check LinkedIn, the Facebook page About/Transparency section,
-the website's About/Team pages, news articles, interviews, business directories and licence listings.
-
-Goal: a PERSONAL/DIRECT contact: the named person's own email (like firstname@company.com or a
-personal address they list publicly), their direct mobile or WhatsApp, and their LinkedIn profile.
-Generic inboxes such as info@, help@, support@, contact@, hello@, sales@, admin@ are NOT personal:
-put those only under "generic_email".
-
-Rules: report only what is publicly listed in sources you found. Do NOT guess or construct email
-addresses or phone numbers. Use null when not found.
+Tasks:
+1. official website: the business's own domain (not Facebook, directories, marketplaces or news). null if none.
+2. Facebook / Instagram page URLs if present.
+3. Decision maker: owner, founder, co-founder, CEO, managing director, director, general manager or
+   marketing manager, with their PERSONAL/DIRECT contact if shown: their own email, direct mobile or
+   WhatsApp, LinkedIn profile URL. Generic inboxes (info@, help@, support@, contact@, hello@, sales@,
+   admin@) are NOT personal: put them only under "generic_email".
+Rules: only report what appears in the text above. Do NOT guess or construct emails or phone numbers.
+Use null when not found.
 
 Return ONLY a JSON object (no prose, no code fences):
-{{"decision_maker": "name or null", "role": "or null", "personal_email": "or null",
-  "direct_phone": "mobile/WhatsApp of that person or null", "linkedin": "profile url or null",
-  "facebook": "url or null", "instagram": "url or null",
-  "generic_email": "or null", "business_phone": "or null",
-  "sources": ["urls you used"], "confidence": "high | medium | low", "notes": "short"}}
+{{"website": "", "facebook": "", "instagram": "", "decision_maker": "", "role": "",
+  "personal_email": "", "direct_phone": "", "linkedin": "", "generic_email": "",
+  "business_phone": "", "sources": ["urls from the results you used"],
+  "confidence": "high | medium | low", "notes": "short"}}
 """
 
 PITCH = """You write outreach for {agency} ({website}), a web design and development agency from
@@ -74,18 +77,17 @@ Write:
 5. demo_idea: a short plan for the free demo site: pages, visual style (colours/mood that fit their
    brand), hero section concept, and 2-3 key features (e.g. menu with WhatsApp ordering, property
    listings with filters, product catalogue with inquiry button).
-6. inspiration_url and inspiration_why: use Google Search to find ONE real, live, beautifully designed
-   website of a similar business (same niche, ideally a well-known independent brand in any country,
-   not a template marketplace or a big chain) that we can use as design inspiration for the demo.
-   Give its homepage URL and one short line on what to borrow from it (layout, typography, hero, etc.).
-   Only give a URL you actually found in search results.
+6. inspiration: 3 real, well-known websites of similar businesses (same niche, any country,
+   independent brands known for great design, not template marketplaces or big chains) that we can
+   use as design inspiration. Give each homepage URL and one short line on what to borrow
+   (layout, typography, hero, photography, etc.). Only well-known sites you are sure exist.
 
 Rules: no delivery timelines, no speed scores, no traffic/sales numbers or guarantees, never insult
 their current site, no buzzword spam, never say something cannot be done.
 
 Return ONLY a JSON object (no prose, no code fences):
 {{"pitch_angle": "", "dm": "", "email_subject": "", "email_body": "", "demo_idea": "",
-  "inspiration_url": "", "inspiration_why": ""}}
+  "inspiration": [{{"url": "", "why": ""}}]}}
 """
 
 
