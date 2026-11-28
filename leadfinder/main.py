@@ -292,10 +292,14 @@ def run(args):
             if c:
                 f.remember(c)
                 found[s["market"]].append(c)
-        # fill gaps from leftovers before searching again
+        # fill gaps from leftovers only on the last round, so new niches are searched first
+        if rnd < cfg["daily"]["max_extra_rounds"] and not all(len(found[m]) >= need[m] for m in need):
+            continue
         for market in ("BD", "INTL"):
+            used = {c["niche"] for c in found[market]}
+            # keep the daily niche mix: leftovers from a niche we already have go last
             pool = sorted((c for c in reserve if c["market"] == market and not f.is_dup(c)),
-                          key=lambda c: c["audit"]["score"], reverse=True)
+                          key=lambda c: (c["niche"] in used, -c["audit"]["score"]))
             for c in pool:
                 if len(found[market]) >= need[market]:
                     break
