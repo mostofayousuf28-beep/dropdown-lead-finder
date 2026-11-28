@@ -31,6 +31,8 @@ class Search:
         res = []
         if DDGS is not None and self._ddgs_fail < 4:
             res = self._ddgs(q, n)
+            if not res and '"' in q:  # exact-name search found nothing: try a looser one
+                res = self._ddgs(q.replace('"', ""), n)
         if not res and self.tavily_key and self.tavily_left > 0:
             res = self._tavily(q, n)
         if not res:
