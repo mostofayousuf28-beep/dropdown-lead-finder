@@ -7,7 +7,7 @@ Proti lead-e thake:
 - Website audit: SSL, mobile, speed, builder, puran design, contact button. Sathe **Opportunity score** (0-100, beshi = website beshi kharap = better lead).
 - Decision maker: owner/founder/manager-er naam, role, **personal email**, direct phone/WhatsApp, LinkedIn. info@/help@ dhoroner mail alada column-e jay.
 - Pitch angle, DM draft (BD = Bangla, international = English), email subject + body
-- Free demo site-er idea
+- Free demo site-er idea, sathe ekta **inspiration website** (same type-er bhalo design-er live site, ar ki ki nite paro)
 - Status dropdown: New → Demo building → Contacted → Replied → Meeting → Won/Lost
 
 Ager kono lead abar ashbe na (naam + desh ar website domain diye check kore).

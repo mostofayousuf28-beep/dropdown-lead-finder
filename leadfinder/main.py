@@ -165,11 +165,16 @@ class Finder:
             lead=prompts.lead_json(lead), issues="; ".join(c["audit"]["issues"]),
             language=self.cfg["dm_language"][c["market"]])
         try:
-            p = self.g.ask_json(prompt, search=False, expect=dict, temperature=0.7)
+            p = self.g.ask_json(prompt, search=True, expect=dict, temperature=0.7)
         except Exception as ex:  # noqa: BLE001
             log.warning("Pitch failed: %s", ex)
             p = {}
-        c["pitch"] = {k: val(v) for k, v in p.items()}
+        p = {k: val(v) for k, v in p.items()}
+        p["inspiration"] = ""
+        url = auditor.clean_url(p.get("inspiration_url"))
+        if url and auditor.is_live(url):
+            p["inspiration"] = url + (" | " + p["inspiration_why"] if p.get("inspiration_why") else "")
+        c["pitch"] = p
 
     def pick_from_slot(self, cands, reserve):
         """Enrich up to 2 candidates; prefer one with a personal contact."""
@@ -210,6 +215,7 @@ def to_row(c, today):
         "Activity signals": c.get("activity_signals", ""), "Pitch angle": p.get("pitch_angle", ""),
         "DM draft": p.get("dm", ""), "Email subject": p.get("email_subject", ""),
         "Email body": p.get("email_body", ""), "Demo site idea": p.get("demo_idea", ""),
+        "Inspiration site": p.get("inspiration", ""),
         "Sources": "\n".join(sources), "Status": "New", "Notes": e.get("notes", ""),
     }
     return [row[h] if isinstance(row[h], (int, float)) else str(row[h])[:49000] for h in HEADERS]

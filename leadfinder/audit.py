@@ -143,6 +143,15 @@ def audit(url):
             "emails": emails[:6], "final_url": final}
 
 
+def is_live(url):
+    """True if the URL loads (used to drop made-up inspiration links)."""
+    try:
+        r, _ = _fetch(url, timeout=12)
+        return r.status_code < 400 and not is_social_only(r.url)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def domain_of(url):
     url = clean_url(url)
     if not url or is_social_only(url):

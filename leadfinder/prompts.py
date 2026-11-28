@@ -74,12 +74,18 @@ Write:
 5. demo_idea: a short plan for the free demo site: pages, visual style (colours/mood that fit their
    brand), hero section concept, and 2-3 key features (e.g. menu with WhatsApp ordering, property
    listings with filters, product catalogue with inquiry button).
+6. inspiration_url and inspiration_why: use Google Search to find ONE real, live, beautifully designed
+   website of a similar business (same niche, ideally a well-known independent brand in any country,
+   not a template marketplace or a big chain) that we can use as design inspiration for the demo.
+   Give its homepage URL and one short line on what to borrow from it (layout, typography, hero, etc.).
+   Only give a URL you actually found in search results.
 
 Rules: no delivery timelines, no speed scores, no traffic/sales numbers or guarantees, never insult
 their current site, no buzzword spam, never say something cannot be done.
 
 Return ONLY a JSON object (no prose, no code fences):
-{{"pitch_angle": "", "dm": "", "email_subject": "", "email_body": "", "demo_idea": ""}}
+{{"pitch_angle": "", "dm": "", "email_subject": "", "email_body": "", "demo_idea": "",
+  "inspiration_url": "", "inspiration_why": ""}}
 """
 
 
