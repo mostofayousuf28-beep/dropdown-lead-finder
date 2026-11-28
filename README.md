@@ -1,0 +1,69 @@
+# Dropdown Digital — Daily Website Lead Finder
+
+Protidin dupur ~12:00 (Dhaka) 15 ta notun lead khuje Google Sheet-e boshay: **10 ta Bangladesh + 5 ta international** (USA, UK, Canada, Australia, Middle East). Ei lead-gulor hoy website nai, othoba thakleo weak.
+
+Proti lead-e thake:
+- Business, niche, location
+- Website audit: SSL, mobile, speed, builder, puran design, contact button. Sathe **Opportunity score** (0-100, beshi = website beshi kharap = better lead).
+- Decision maker: owner/founder/manager-er naam, role, **personal email**, direct phone/WhatsApp, LinkedIn. info@/help@ dhoroner mail alada column-e jay.
+- Pitch angle, DM draft (BD = Bangla, international = English), email subject + body
+- Free demo site-er idea
+- Status dropdown: New → Demo building → Contacted → Replied → Meeting → Won/Lost
+
+Ager kono lead abar ashbe na (naam + desh ar website domain diye check kore).
+
+## Kivabe kaj kore
+1. `config.yaml` theke ajker jonno 15 ta slot banay. Prottekta slot-e ekta niche ar ekta jayga thake, ar proti din niche mix hoy.
+2. **Gemini + Google Search** prottek slot-e candidate business khuje (AI Studio-r free key, billing lage na).
+3. Code nijei candidate-er website audit kore ar weak gulo rakhe.
+4. Gemini abar search kore decision maker-er contact khuje. Personal contact pele oi lead-ke age rakhe.
+5. Pitch, DM, email ar demo idea likhe Sheet-e append kore. "Run Log" tab-e din-er hisab thake.
+
+## Setup (ekbar korlei hobe)
+
+### 1. Gemini API key
+1. https://aistudio.google.com/apikey → **Create API key**
+2. Repo → **Settings → Secrets and variables → Actions → New repository secret**
+   - Name: `GEMINI_API_KEY`, Value: key-ta
+
+### 2. Google service account (Sheet-e lekhar jonno; billing lage na)
+1. https://console.cloud.google.com → upore project dropdown → **New project** (naam: `lead-finder`)
+2. **APIs & Services → Library** → "Google Sheets API" → **Enable**
+3. **IAM & Admin → Service Accounts → Create service account** (naam: `lead-finder`) → Done
+4. Service account-e click → **Keys → Add key → Create new key → JSON** → file download hobe
+5. GitHub secret: Name `GOOGLE_SERVICE_ACCOUNT_JSON`, Value: JSON file-er **puro text** paste
+6. JSON-er `client_email` (…@…iam.gserviceaccount.com) copy koro
+
+> Org policy-te "key creation disabled" dekhale personal Gmail diye notun project khulo.
+
+### 3. Google Sheet
+Sheet ready: **Dropdown Digital — Website Leads**
+1. Sheet open → **Share** → service account email paste → **Editor** → Send
+2. GitHub secret: Name `SHEET_ID`, Value: `1J248LtWec0kqyGDIOE9eno5Kqjl_slyDHOSkj1Xk5hI`
+
+### 4. Test run
+Repo → **Actions → Daily Lead Finder → Run workflow**. Choto test-er jonno `bd = 2`, `intl = 1` dao. 10-15 min-e Sheet-e lead chole ashbe.
+
+Ar kichu lagbe na. Protidin Dhaka somoy 11:50-e nijei start hobe, ar 12:00-er moddhe lead chole ashbe.
+
+## Customize
+Sob `config.yaml`-e:
+- `bd_count`, `intl_count`: protidin koyta lead
+- `bd_places` / `intl_markets`: city, area, desh
+- `niches`: business type list
+- `min_opportunity_score`: weak website-er threshold
+- `dm_language`, `sender`: DM-er bhasha, sign-off naam
+
+Model change korte chaile repo **Settings → Variables → `GEMINI_MODEL`** (default `gemini-2.5-flash`).
+
+## Note
+- Gemini free tier-e (~10 request/min) proti run-e prai 45-60 call lage, tai run 10-15 min chole.
+- AI-er deya contact info pathanor age ekbar check kore nio. "Sources" column-e link deya thake.
+- Actions log-e kono contact info print hoy na. Tobu lead data private rakhte repo **private** kore rakha bhalo.
+
+## Local run
+```bash
+pip install -r requirements.txt
+export GEMINI_API_KEY=...
+python -m leadfinder.main --dry-run --bd 2 --intl 1   # output/leads-DATE.csv
+```

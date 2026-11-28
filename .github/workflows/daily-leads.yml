@@ -1,0 +1,62 @@
+name: Daily Lead Finder
+
+on:
+  schedule:
+    # 05:50 UTC = 11:50 Dhaka; the run takes ~10-15 min so leads land around 12:00.
+    # GitHub may start scheduled runs a few minutes late.
+    - cron: "50 5 * * *"
+  workflow_dispatch:
+    inputs:
+      bd:
+        description: "Bangladesh leads (blank = config)"
+        required: false
+      intl:
+        description: "International leads (blank = config)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lead-finder
+  cancel-in-progress: false
+
+jobs:
+  find-leads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Find leads and add to Google Sheet
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          IN_BD: ${{ inputs.bd }}
+          IN_INTL: ${{ inputs.intl }}
+        run: |
+          ARGS=""
+          [[ "$IN_BD" =~ ^[0-9]+$ ]] && ARGS="$ARGS --bd $IN_BD"
+          [[ "$IN_INTL" =~ ^[0-9]+$ ]] && ARGS="$ARGS --intl $IN_INTL"
+          python -m leadfinder.main $ARGS
+
+      # Keeps the daily schedule alive (GitHub pauses schedules on public repos
+      # after 60 days without commits). Only a date is written, no lead data.
+      - name: Keep-alive
+        if: always()
+        run: |
+          date -u +"%Y-%m-%dT%H:%MZ" > .last-run
+          git config user.name "lead-finder-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add .last-run
+          git commit -m "chore: last run $(date -u +%F)" || exit 0
+          git push

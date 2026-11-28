@@ -1,0 +1,305 @@
+"""Dropdown Digital — daily website lead finder.
+
+Run:  python -m leadfinder.main            (writes to Google Sheet)
+      python -m leadfinder.main --dry-run  (writes CSV to output/, no sheet)
+"""
+import argparse
+import csv
+import datetime as dt
+import logging
+import os
+import random
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import yaml
+
+from . import audit as auditor
+from . import prompts
+from .gemini import Gemini
+from .sheet import HEADERS, Sheet, norm
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("leadfinder")
+# NOTE: logs never print contact details (Actions logs of a public repo are public).
+
+ROOT = Path(__file__).resolve().parent.parent
+PERSONAL_FIELDS = ("personal_email", "direct_phone", "linkedin")
+CONTACT_FIELDS = PERSONAL_FIELDS + ("generic_email", "business_phone", "facebook", "instagram", "phone")
+
+
+def val(x):
+    if x is None:
+        return ""
+    if isinstance(x, list):
+        return "\n".join(str(i) for i in x if i)
+    s = str(x).strip()
+    return "" if s.lower() in ("null", "none", "n/a", "unknown", "not found") else s
+
+
+# ---------------------------------------------------------------- planning
+class Planner:
+    def __init__(self, cfg, rng):
+        self.cfg, self.rng = cfg, rng
+        self.niches = list(cfg["niches"])
+        rng.shuffle(self.niches)
+        self.ni = 0
+        self.markets = list(cfg["intl_markets"])
+        rng.shuffle(self.markets)
+        self.mi = 0
+
+    def niche(self):
+        n = self.niches[self.ni % len(self.niches)]
+        self.ni += 1
+        return n
+
+    def bd_slot(self):
+        places = self.cfg["bd_places"]
+        p = self.rng.choices(places, weights=[x.get("weight", 1) for x in places])[0]
+        area = self.rng.choice(p["areas"]) + ", " if p.get("areas") else ""
+        return {"market": "BD", "place": f"{area}{p['city']}, Bangladesh", "niche": self.niche()}
+
+    def intl_slot(self):
+        m = self.markets[self.mi % len(self.markets)]
+        self.mi += 1
+        return {"market": "INTL", "place": self.rng.choice(m["places"]), "niche": self.niche()}
+
+
+# ---------------------------------------------------------------- pipeline
+class Finder:
+    def __init__(self, cfg, gem, seen_keys, seen_domains, seen_names):
+        self.cfg, self.g = cfg, gem
+        self.keys, self.domains = set(seen_keys), set(seen_domains)
+        self.exclude = list(seen_names)[-80:]
+        self.min_score = cfg["daily"]["min_opportunity_score"]
+
+    def is_dup(self, c):
+        k = norm(c.get("name")) + "|" + norm(c.get("country"))
+        d = auditor.domain_of(c.get("website"))
+        return (not norm(c.get("name"))) or k in self.keys or (d and d in self.domains)
+
+    def remember(self, c):
+        self.keys.add(norm(c.get("name")) + "|" + norm(c.get("country")))
+        d = auditor.domain_of(c.get("website"))
+        if d:
+            self.domains.add(d)
+        self.exclude.append(c.get("name", ""))
+
+    def discover(self, slot):
+        prompt = prompts.DISCOVER.format(
+            agency=self.cfg["sender"]["agency"], n=self.cfg["daily"]["candidates_per_search"],
+            niche=slot["niche"], place=slot["place"],
+            exclude=", ".join(x for x in self.exclude if x) or "none")
+        try:
+            items = self.g.ask_json(prompt, search=True, expect=list)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Discovery failed for %s / %s: %s", slot["niche"], slot["place"], e)
+            return []
+        out = []
+        for c in items:
+            if not isinstance(c, dict):
+                continue
+            c = {k: val(v) for k, v in c.items()}
+            if not c.get("country"):
+                c["country"] = slot["place"].split(",")[-1].strip()
+            if not c.get("city"):
+                c["city"] = slot["place"].split(",")[-2].strip() if "," in slot["place"] else ""
+            c.update(market=slot["market"], niche=slot["niche"], slot_place=slot["place"])
+            if self.is_dup(c):
+                continue
+            a = auditor.audit(c.get("website"))
+            c["audit"] = a
+            if a["score"] >= self.min_score:
+                out.append(c)
+        out.sort(key=lambda c: c["audit"]["score"], reverse=True)
+        return out
+
+    def enrich(self, c):
+        a = c["audit"]
+        prompt = prompts.ENRICH.format(
+            name=c.get("name"), category=c.get("category") or c["niche"], area=c.get("area") or "-",
+            city=c.get("city") or "-", country=c.get("country"), website=c.get("website") or "none",
+            facebook=c.get("facebook") or "unknown", instagram=c.get("instagram") or "unknown",
+            site_emails=", ".join(a["emails"]) or "none")
+        try:
+            e = self.g.ask_json(prompt, search=True, expect=dict)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Enrichment failed: %s", ex)
+            e = {}
+        e = {k: val(v) if k != "sources" else v for k, v in e.items()}
+        # personal email must not be a generic inbox
+        pe = e.get("personal_email", "")
+        if pe and auditor.is_generic_email(pe):
+            e["generic_email"] = e.get("generic_email") or pe
+            e["personal_email"] = ""
+        # emails scraped from their website
+        site_personal = [m for m in a["emails"] if not auditor.is_generic_email(m)]
+        site_generic = [m for m in a["emails"] if auditor.is_generic_email(m)]
+        if not e.get("personal_email") and site_personal:
+            e["personal_email"] = site_personal[0]
+        if not e.get("generic_email") and site_generic:
+            e["generic_email"] = site_generic[0]
+        for k in ("facebook", "instagram"):
+            if not e.get(k) and c.get(k):
+                e[k] = c[k]
+        if not e.get("business_phone") and c.get("phone"):
+            e["business_phone"] = c["phone"]
+        c["enrich"] = e
+        return e
+
+    @staticmethod
+    def has_personal(e):
+        return any(e.get(f) for f in PERSONAL_FIELDS)
+
+    @staticmethod
+    def contactable(e):
+        return any(e.get(f) for f in CONTACT_FIELDS)
+
+    def pitch(self, c):
+        e = c.get("enrich", {})
+        lead = dict(c, decision_maker=e.get("decision_maker"), role=e.get("role"))
+        s = self.cfg["sender"]
+        prompt = prompts.PITCH.format(
+            agency=s["agency"], website=s["website"], sender=s["name"],
+            lead=prompts.lead_json(lead), issues="; ".join(c["audit"]["issues"]),
+            language=self.cfg["dm_language"][c["market"]])
+        try:
+            p = self.g.ask_json(prompt, search=False, expect=dict, temperature=0.7)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("Pitch failed: %s", ex)
+            p = {}
+        c["pitch"] = {k: val(v) for k, v in p.items()}
+
+    def pick_from_slot(self, cands, reserve):
+        """Enrich up to 2 candidates; prefer one with a personal contact."""
+        fallback = None
+        for i, c in enumerate(cands[:2]):
+            e = self.enrich(c)
+            if self.has_personal(e):
+                reserve.extend(x for j, x in enumerate(cands) if j != i)
+                return c
+            if fallback is None and self.contactable(e):
+                fallback = c
+        reserve.extend(x for x in cands if x is not fallback)
+        return fallback
+
+
+def to_row(c, today):
+    a, e, p = c["audit"], c.get("enrich", {}), c.get("pitch", {})
+    direct = " / ".join(x for x in (e.get("direct_phone"), e.get("whatsapp")) if x)
+    generic = " / ".join(x for x in (e.get("generic_email"), e.get("business_phone")) if x)
+    sources = e.get("sources") or []
+    if isinstance(sources, str):
+        sources = [sources]
+    sources = [s for s in sources if s][:5]
+    if c.get("google_maps"):
+        sources.append(c["google_maps"])
+    area = ", ".join(x for x in (c.get("area"), c.get("city")) if x)
+    row = {
+        "Date": today.isoformat(), "Market": "Bangladesh" if c["market"] == "BD" else "International",
+        "Country": c.get("country", ""), "City / Area": area, "Niche": c["niche"],
+        "Business": c.get("name", ""), "Website status": a["status"],
+        "Website": c.get("website") or a.get("final_url", ""), "Opportunity score": a["score"],
+        "Website issues": "; ".join(a["issues"]), "Decision maker": e.get("decision_maker", ""),
+        "Role": e.get("role", ""), "Personal email": e.get("personal_email", ""),
+        "Direct phone / WhatsApp": direct, "LinkedIn": e.get("linkedin", ""),
+        "Facebook": e.get("facebook", ""), "Instagram": e.get("instagram", ""),
+        "Generic email / phone": generic,
+        "Contact confidence": e.get("confidence", "") + (" (no personal contact found)" if not Finder.has_personal(e) else ""),
+        "Activity signals": c.get("activity_signals", ""), "Pitch angle": p.get("pitch_angle", ""),
+        "DM draft": p.get("dm", ""), "Email subject": p.get("email_subject", ""),
+        "Email body": p.get("email_body", ""), "Demo site idea": p.get("demo_idea", ""),
+        "Sources": "\n".join(sources), "Status": "New", "Notes": e.get("notes", ""),
+    }
+    return [row[h] if isinstance(row[h], (int, float)) else str(row[h])[:49000] for h in HEADERS]
+
+
+def run(args):
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+    today = dt.datetime.now(ZoneInfo("Asia/Dhaka")).date()
+    rng = random.Random(today.isoformat() + os.environ.get("RUN_SALT", ""))
+    need = {"BD": args.bd if args.bd is not None else cfg["daily"]["bd_count"],
+            "INTL": args.intl if args.intl is not None else cfg["daily"]["intl_count"]}
+
+    sheet = None
+    if args.dry_run:
+        keys, domains, names = set(), set(), []
+    else:
+        sheet = Sheet()
+        keys, domains, names = sheet.seen()
+    log.info("Already in sheet: %d leads", len(names))
+
+    g = Gemini()
+    f = Finder(cfg, g, keys, domains, names)
+    planner = Planner(cfg, rng)
+    found = {"BD": [], "INTL": []}
+    reserve = []
+
+    for rnd in range(1 + cfg["daily"]["max_extra_rounds"]):
+        slots = [planner.bd_slot() for _ in range(need["BD"] - len(found["BD"]))]
+        slots += [planner.intl_slot() for _ in range(need["INTL"] - len(found["INTL"]))]
+        if not slots:
+            break
+        log.info("Round %d: %d searches", rnd + 1, len(slots))
+        for s in slots:
+            if len(found[s["market"]]) >= need[s["market"]]:
+                continue
+            cands = [c for c in f.discover(s) if not f.is_dup(c)]
+            log.info("  %s | %s | %s -> %d weak-site candidates", s["market"], s["niche"], s["place"], len(cands))
+            c = f.pick_from_slot(cands, reserve) if cands else None
+            if c:
+                f.remember(c)
+                found[s["market"]].append(c)
+        # fill gaps from leftovers before searching again
+        for market in ("BD", "INTL"):
+            pool = sorted((c for c in reserve if c["market"] == market and not f.is_dup(c)),
+                          key=lambda c: c["audit"]["score"], reverse=True)
+            for c in pool:
+                if len(found[market]) >= need[market]:
+                    break
+                e = c.get("enrich") or f.enrich(c)
+                if f.contactable(e):
+                    f.remember(c)
+                    found[market].append(c)
+            reserve = [c for c in reserve if not f.is_dup(c)]
+        if all(len(found[m]) >= need[m] for m in need):
+            break
+
+    leads = found["BD"] + found["INTL"]
+    log.info("Writing pitches for %d leads", len(leads))
+    for c in leads:
+        f.pitch(c)
+    rows = [to_row(c, today) for c in leads]
+
+    note = "" if all(len(found[m]) >= need[m] for m in need) else "Fewer leads than target today"
+    if args.dry_run:
+        out = ROOT / "output"
+        out.mkdir(exist_ok=True)
+        path = out / f"leads-{today.isoformat()}.csv"
+        with path.open("w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            w.writerow(HEADERS)
+            w.writerows(rows)
+        log.info("Dry run: saved %s", path)
+    else:
+        sheet.append(rows)
+        sheet.log_run([today.isoformat(), len(found["BD"]), len(found["INTL"]), g.calls, note])
+    log.info("Done: %d BD + %d international leads, %d Gemini calls", len(found["BD"]), len(found["INTL"]), g.calls)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(f"### {today}: {len(found['BD'])} BD + {len(found['INTL'])} international leads added\n")
+    return 0 if leads else 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true", help="save CSV in output/ instead of the sheet")
+    ap.add_argument("--bd", type=int, help="override Bangladesh lead count")
+    ap.add_argument("--intl", type=int, help="override international lead count")
+    sys.exit(run(ap.parse_args()))
+
+
+if __name__ == "__main__":
+    main()

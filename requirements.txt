@@ -1,0 +1,4 @@
+google-genai>=1.20
+gspread>=6.1
+requests>=2.31
+PyYAML>=6.0
