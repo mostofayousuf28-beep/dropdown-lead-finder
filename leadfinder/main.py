@@ -9,6 +9,7 @@ import datetime as dt
 import logging
 import os
 import random
+import re
 import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -55,10 +56,33 @@ def truthy(x):
     return str(x).strip().lower() in ("true", "yes", "1")
 
 
+_NUM = r"(\d{1,3}(?:[,.]\d{3})+|\d+(?:\.\d+)?)\s*([kKmM])?"
+
+
+def _to_int(n, unit):
+    v = float(n.replace(",", "")) if n.count(".") <= 1 and "," not in n[-3:] else float(n.replace(",", "").replace(".", ""))
+    if unit and unit.lower() == "k":
+        v *= 1000
+    elif unit and unit.lower() == "m":
+        v *= 1_000_000
+    return int(v)
+
+
+def size_from_text(text):
+    """Largest follower/like count and review count mentioned in search snippets."""
+    fol = [_to_int(n, u) for n, u in re.findall(_NUM + r"\s*(?:followers|likes|people like this|people follow)", text, re.I)]
+    rev = [_to_int(n, u) for n, u in re.findall(_NUM + r"\s*(?:\+\s*)?(?:google\s+)?(?:reviews|ratings|recommend)", text, re.I)]
+    return (max(fol) if fol else 0), (max(rev) if rev else 0)
+
+
 def budget_score(c, e):
     """Evidence-based 1-10 score: starts at 4, each real size signal adds points."""
     score, signs = 4, []
-    f, r, b = num(e.get("followers")), num(e.get("reviews")), num(e.get("branches"))
+    sf, sr = size_from_text(c.get("_evidence", ""))
+    f = max(num(e.get("followers")), sf)
+    r = max(num(e.get("reviews")), sr)
+    b = num(e.get("branches"))
+    e["followers"], e["reviews"] = f, r
     if f >= 20000:
         score += 2; signs.append(f"{f:,} followers")
     elif f >= 5000:
@@ -171,6 +195,7 @@ class Finder:
         results += self.s.query(f'"{name}" owner OR founder OR CEO OR "managing director"', 6)
         results += self.s.query(f'"{name}" {city} phone OR contact OR email', 5)
         results += self.s.query(f'"{name}" {city} facebook followers reviews', 5)
+        c["_evidence"] = " ".join(f"{r['title']} {r['snippet']}" for r in results) + " " + c.get("activity_signals", "")
         a = auditor.audit(c.get("website")) if c.get("website") else None
         prompt = prompts.ENRICH.format(
             name=name, category=c.get("category") or c["niche"], area=c.get("area") or "-",
