@@ -2,9 +2,9 @@ name: Daily Lead Finder
 
 on:
   schedule:
-    # 05:20 UTC = 11:20 Dhaka; a full run takes ~30-35 min so leads land before 12:00.
+    # 05:00 UTC = 11:00 Dhaka; a full run takes ~40-55 min so leads land by about 12:00.
     # GitHub may start scheduled runs a few minutes late.
-    - cron: "20 5 * * *"
+    - cron: "0 5 * * *"
   workflow_dispatch:
     inputs:
       bd:
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   find-leads:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 

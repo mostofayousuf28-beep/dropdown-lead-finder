@@ -1,6 +1,6 @@
 # Dropdown Digital — Daily Website Lead Finder
 
-Protidin dupur ~12:00 (Dhaka) 15 ta notun lead khuje Google Sheet-e boshay: **10 ta Bangladesh + 5 ta international** (USA, UK, Canada, Australia, Middle East). Ei lead-gulor hoy website nai, othoba thakleo weak.
+Protidin dupur ~12:00 (Dhaka) 15 ta notun lead khuje Google Sheet-e boshay: **10 ta Dhaka + 5 ta international** (USA, UK, Canada, Australia, Middle East). Ei lead-gulor hoy website nai, othoba thakleo weak.
 
 Proti lead-e thake:
 - Business, niche, location
@@ -11,6 +11,15 @@ Proti lead-e thake:
 - Status dropdown: New → Demo building → Contacted → Replied → Meeting → Won/Lost
 
 Ager kono lead abar ashbe na (naam + desh ar website domain diye check kore).
+
+## Qualified lead mane (config.yaml → `qualify`)
+- Website nai / weak (bot-protection-e atka site bad deya hoy)
+- **Budget score ≥ 6/10**: followers, reviews, branch, location, price level dekhe AI bichar kore
+- Follower count jana thakle ≥ 5,000
+- Phone ba email thakte hobe (sudhu Facebook page cholbe na)
+- Choto home business, tutor/coaching, raw-material wholesaler, boro chain bad
+
+Sheet-er sesh-e **Budget score** ar **Why qualified** column-e karon lekha thake.
 
 ## Kivabe kaj kore
 1. `config.yaml` theke ajker jonno 15 ta slot banay. Prottekta slot-e ekta niche ar ekta jayga thake, ar proti din niche mix hoy.
@@ -49,7 +58,7 @@ Sheet ready: **Dropdown Digital — Website Leads**
 ### 4. Test run
 Repo → **Actions → Daily Lead Finder → Run workflow**. Choto test-er jonno `bd = 2`, `intl = 1` dao. 10-15 min-e Sheet-e lead chole ashbe.
 
-Ar kichu lagbe na. Protidin Dhaka somoy 11:20-e nijei start hobe, ar 12:00-er moddhe lead chole ashbe.
+Ar kichu lagbe na. Protidin Dhaka somoy 11:00-e nijei start hobe, ar 12:00-er moddhe lead chole ashbe.
 
 ## Customize
 Sob `config.yaml`-e:
@@ -62,7 +71,7 @@ Sob `config.yaml`-e:
 Code protibar nijei check kore kon notun Gemini Flash model available, tarpor seta use kore. Nirdishto model chaile repo **Settings → Variables → `GEMINI_MODEL`** set koro.
 
 ## Note
-- Proti run-e Gemini-te ~60-80 call lage (Flash-Lite free limit-er bhitore), run prai 30 min chole.
+- Proti run-e Gemini-te ~60-80 call lage (Flash-Lite free limit-er bhitore), run prai 40-55 min chole.
 - AI-er deya contact info pathanor age ekbar check kore nio. "Sources" column-e link deya thake.
 - Actions log-e kono contact info print hoy na. Tobu lead data private rakhte repo **private** kore rakha bhalo.
 

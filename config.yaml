@@ -2,11 +2,18 @@
 # Edit this file to change counts, places, niches or tone. No code changes needed.
 
 daily:
-  bd_count: 10          # Bangladesh leads per day
+  bd_count: 10          # Dhaka leads per day
   intl_count: 5         # International leads per day
-  candidates_per_search: 4
+  candidates_per_search: 6
+  enrich_per_search: 4        # how many candidates per search get the deep check
   min_opportunity_score: 35   # 0-100, higher = weaker website = better lead
-  max_extra_rounds: 2         # extra search rounds if not enough good leads
+  max_extra_rounds: 3         # extra search rounds if not enough qualified leads
+
+# A lead is only kept if it passes ALL of these
+qualify:
+  min_budget_score: 6         # 1-10, AI judges budget from followers, reviews, branches, location, price level
+  require_phone_or_email: true   # a Facebook page alone is not enough
+  min_followers: 5000         # if a follower count is known, it must be at least this (0 = off)
 
 sender:
   name: "Mostofa"
@@ -18,36 +25,13 @@ dm_language:
   BD: "Bangla (Bengali script), warm and conversational; English for tech words is fine"
   INTL: "English, friendly and professional"
 
-# Bangladesh: weight = how often a place gets picked. Areas add variety for big cities.
+# Bangladesh: Dhaka only. weight = how often an area gets picked (premium areas more often).
 bd_places:
   - city: Dhaka
-    weight: 5
-    areas: [Gulshan, Banani, Dhanmondi, Uttara, Bashundhara, Mirpur, Mohammadpur, Baridhara, Tejgaon, Motijheel, Old Dhaka, Badda]
-  - city: Chattogram
-    weight: 2
-    areas: [Agrabad, GEC, Nasirabad, Khulshi, Halishahar]
-  - city: Sylhet
     weight: 1
-  - city: Khulna
-    weight: 1
-  - city: Rajshahi
-    weight: 1
-  - city: Gazipur
-    weight: 1
-  - city: Narayanganj
-    weight: 1
-  - city: Cumilla
-    weight: 1
-  - city: "Cox's Bazar"
-    weight: 1
-  - city: Barishal
-    weight: 1
-  - city: Rangpur
-    weight: 1
-  - city: Mymensingh
-    weight: 1
-  - city: Bogura
-    weight: 1
+    areas: [Gulshan 1, Gulshan 2, Banani, Baridhara, Bashundhara R/A, Dhanmondi, Uttara, Mohakhali DOHS,
+            Banani DOHS, Mirpur DOHS, Baily Road, Tejgaon, Niketan, Lalmatia, Mohammadpur, Motijheel,
+            Paltan, Purbachal, Mirpur, Wari]
 
 # International: one lead slot per market each day, rotating cities.
 intl_markets:
@@ -62,33 +46,34 @@ intl_markets:
   - name: Middle East
     places: ["Dubai, UAE", "Abu Dhabi, UAE", "Sharjah, UAE", "Doha, Qatar", "Riyadh, Saudi Arabia", "Muscat, Oman", "Manama, Bahrain"]
 
-# Mixed every day — no fixed niche.
+# Mixed every day — niches where businesses usually have budget for a website.
 niches:
   - cafe
-  - restaurant
-  - bakery and pastry shop
+  - fine dining restaurant
+  - rooftop restaurant
+  - cake and dessert brand
   - real estate developer
   - real estate agency
   - furniture showroom
-  - interior design studio
+  - interior design firm
+  - architecture firm
   - fashion and clothing brand
-  - online ecommerce store (Facebook-based shop)
+  - luxury boutique
   - cosmetics and skincare brand
-  - jewellery shop
-  - perfume and attar brand
-  - marketing or creative agency
-  - travel agency
+  - jewellery brand
+  - perfume brand
   - dental clinic
+  - skin and aesthetic clinic
+  - diagnostic centre
   - beauty salon and spa
-  - gym and fitness centre
-  - coaching centre or training institute
+  - premium gym and fitness studio
+  - English medium school
+  - travel agency
   - event management and wedding planner
   - photography studio
-  - car rental or car dealer
-  - hotel or resort
-  - home appliance and electronics shop
-  - construction and building materials supplier
-  - catering service
-  - pet shop or veterinary clinic
-  - law firm or consultancy
-  - garments buying house or manufacturer
+  - car showroom
+  - boutique hotel
+  - home decor and lighting store
+  - catering company
+  - law firm
+  - garments buying house

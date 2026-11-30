@@ -39,6 +39,14 @@ def val(x):
     return "" if s.lower() in ("null", "none", "n/a", "unknown", "not found") else s
 
 
+def num(x):
+    try:
+        return int(float(str(x).replace(",", "").strip() or 0))
+    except ValueError:
+        m = __import__("re").search(r"\d[\d,]*", str(x))
+        return int(m.group().replace(",", "")) if m else 0
+
+
 # ---------------------------------------------------------------- planning
 class Planner:
     def __init__(self, cfg, rng):
@@ -127,6 +135,7 @@ class Finder:
         name, city = c.get("name", ""), c.get("city", "")
         results = self.s.query(f'"{name}" {city}', 8)
         results += self.s.query(f'"{name}" owner OR founder OR CEO OR "managing director"', 6)
+        results += self.s.query(f'"{name}" {city} phone OR contact OR email', 5)
         a = auditor.audit(c.get("website")) if c.get("website") else None
         prompt = prompts.ENRICH.format(
             name=name, category=c.get("category") or c["niche"], area=c.get("area") or "-",
@@ -175,7 +184,27 @@ class Finder:
         return any(e.get(f) for f in CONTACT_FIELDS)
 
     def qualifies(self, c):
-        return c["audit"]["score"] >= self.min_score and self.contactable(c["enrich"]) and not self.is_dup(c)
+        """All checks a lead must pass. Sets c['why'] to the reason it passed or failed."""
+        e, a, q = c.get("enrich", {}), c["audit"], self.cfg.get("qualify", {})
+        if self.is_dup(c):
+            c["why"] = "duplicate"; return False
+        if a["score"] < self.min_score:
+            c["why"] = f"website OK or unknown ({a['status']})"; return False
+        if a["status"] == "No website" and str(e.get("has_own_website", "")).lower() == "true":
+            c["why"] = "may already have a website"; return False
+        budget = num(e.get("budget_score"))
+        if budget < q.get("min_budget_score", 0):
+            c["why"] = f"low budget {budget}/10"; return False
+        followers = num(e.get("followers"))
+        if q.get("min_followers") and 0 < followers < q["min_followers"]:
+            c["why"] = f"only {followers} followers"; return False
+        has_line = any(e.get(f) for f in ("personal_email", "direct_phone", "generic_email", "business_phone"))
+        if q.get("require_phone_or_email") and not has_line:
+            c["why"] = "no phone or email"; return False
+        if not self.contactable(e):
+            c["why"] = "no contact"; return False
+        c["why"] = f"budget {budget}/10: {e.get('budget_reason', '')}".strip(": ")
+        return True
 
     def pitch(self, c):
         e = c.get("enrich", {})
@@ -208,11 +237,12 @@ class Finder:
         """Enrich up to 3 candidates; take the first with a personal contact,
         else the best contactable one. Other good ones go to the reserve."""
         good = []
-        for c in cands[:3]:
+        for c in cands[: self.cfg["daily"].get("enrich_per_search", 3)]:
             if self.is_dup(c):
                 continue
             e = self.enrich(c)
             if not self.qualifies(c):
+                log.info("    skipped a candidate: %s", c.get("why"))
                 continue
             if self.has_personal(e):
                 reserve.extend(good)
@@ -220,7 +250,7 @@ class Finder:
             good.append(c)
         if not good:
             return None
-        good.sort(key=lambda c: c["audit"]["score"], reverse=True)
+        good.sort(key=lambda c: (num(c["enrich"].get("budget_score")), c["audit"]["score"]), reverse=True)
         reserve.extend(good[1:])
         return good[0]
 
@@ -235,7 +265,9 @@ def to_row(c, today):
     sources = [s for s in sources if s][:5]
     if c.get("google_maps"):
         sources.append(c["google_maps"])
-    area = ", ".join(x for x in (c.get("area"), c.get("city")) if x)
+    area = ", ".join(dict.fromkeys(x.strip() for x in (c.get("area"), c.get("city")) if x and x.strip()))
+    if c.get("area") and c.get("city") and c["city"].lower() in c["area"].lower():
+        area = c["area"]
     row = {
         "Date": today.isoformat(), "Market": "Bangladesh" if c["market"] == "BD" else "International",
         "Country": c.get("country", ""), "City / Area": area, "Niche": c["niche"],
@@ -252,6 +284,7 @@ def to_row(c, today):
         "Email body": p.get("email_body", ""), "Demo site idea": p.get("demo_idea", ""),
         "Inspiration site": p.get("inspiration", ""),
         "Sources": "\n".join(sources), "Status": "New", "Notes": e.get("notes", ""),
+        "Budget score": num(e.get("budget_score")), "Why qualified": c.get("why", ""),
     }
     return [row[h] if isinstance(row[h], (int, float)) else str(row[h])[:49000] for h in HEADERS]
 

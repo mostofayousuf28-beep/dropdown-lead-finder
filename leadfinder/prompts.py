@@ -6,9 +6,11 @@ Below are web search results for "{niche}" businesses in {place}.
 
 From these results, pick up to {n} real, independent, currently operating businesses that would
 benefit from a new website: they have NO website (only Facebook/Instagram/Google Maps), or their site
-looks outdated, broken or very basic. Prefer small and mid-sized businesses with signs of activity
-and budget (reviews, active social pages, branches, premium products).
-Skip big chains, franchises, marketplaces, directories/listing sites themselves, government bodies, NGOs.
+looks outdated, broken or very basic. We want businesses that CAN PAY for a professional website:
+established, premium or growing (many followers or reviews, several branches, upscale location,
+premium prices, well-known locally). Skip tiny home-based shops, single tutors/coaching centres,
+roadside stalls, wholesalers of raw materials, big international chains/franchises, marketplaces,
+directories/listing sites themselves, government bodies and NGOs.
 Do NOT include: {exclude}
 
 Use only names that appear in the results. Never invent names, links or details. If a result is a
@@ -20,7 +22,8 @@ SEARCH RESULTS:
 Return ONLY a JSON array (no prose, no code fences). Each item:
 {{"name": "", "category": "", "area": "", "city": "", "country": "",
   "website": "url or null", "facebook": "url or null", "instagram": "url or null",
-  "activity_signals": "short, from the results", "why_needs_website": "short"}}
+  "activity_signals": "followers / reviews / branches / price level, from the results",
+  "why_needs_website": "short"}}
 """
 
 ENRICH = """Find the official links and the decision maker of this business, using ONLY the text below.
@@ -45,14 +48,21 @@ Tasks:
    marketing manager, with their PERSONAL/DIRECT contact if shown: their own email, direct mobile or
    WhatsApp, LinkedIn profile URL. Generic inboxes (info@, help@, support@, contact@, hello@, sales@,
    admin@) are NOT personal: put them only under "generic_email".
+4. Business contact: their public phone/WhatsApp number and email (generic is fine here).
+5. Budget check: can this business pay for a professional website (roughly USD 500+ / 50,000+ BDT)?
+   Use follower counts, review counts, branches, location, price level, years in business.
+   budget_score 1-10 (10 = clearly can pay, 1 = tiny home business). Give follower and review counts
+   as numbers if shown.
+6. has_own_website: true if the results show the business already has its own website domain.
 Rules: only report what appears in the text above. Do NOT guess or construct emails or phone numbers.
 Use null when not found.
 
 Return ONLY a JSON object (no prose, no code fences):
 {{"website": "", "facebook": "", "instagram": "", "decision_maker": "", "role": "",
   "personal_email": "", "direct_phone": "", "linkedin": "", "generic_email": "",
-  "business_phone": "", "sources": ["urls from the results you used"],
-  "confidence": "high | medium | low", "notes": "short"}}
+  "business_phone": "", "has_own_website": false,
+  "followers": 0, "reviews": 0, "branches": 0, "budget_score": 0, "budget_reason": "short",
+  "sources": ["urls from the results you used"], "confidence": "high | medium | low", "notes": "short"}}
 """
 
 PITCH = """You write outreach for {agency} ({website}), a web design and development agency from

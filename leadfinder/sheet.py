@@ -14,6 +14,7 @@ HEADERS = [
     "Personal email", "Direct phone / WhatsApp", "LinkedIn", "Facebook", "Instagram",
     "Generic email / phone", "Contact confidence", "Activity signals", "Pitch angle",
     "DM draft", "Email subject", "Email body", "Demo site idea", "Inspiration site", "Sources", "Status", "Notes",
+    "Budget score", "Why qualified",  # added later: keep new columns at the end
 ]
 LOG_HEADERS = ["Date", "BD leads", "International leads", "Gemini calls", "Notes"]
 STATUS_OPTIONS = ["New", "Demo building", "Contacted", "Replied", "Meeting", "Won", "Lost", "Skip"]

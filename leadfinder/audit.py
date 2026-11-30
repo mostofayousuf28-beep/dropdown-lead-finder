@@ -83,9 +83,23 @@ def audit(url):
             return {"status": "Website down", "score": 85, "issues": ["Website not loading (SSL error)"],
                     "emails": [], "final_url": url}
     except Exception:  # noqa: BLE001
-        return {"status": "Website down", "score": 85, "issues": ["Website not loading"],
-                "emails": [], "final_url": url}
+        r = None
+        host = urlparse(url).netloc
+        alt = url.replace(host, host[4:] if host.startswith("www.") else "www." + host, 1)
+        for u in (alt, alt.replace("http://", "https://", 1)):
+            try:
+                r, secs = _fetch(u, timeout=20)
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        if r is None:
+            return {"status": "Website down", "score": 85, "issues": ["Website not loading"],
+                    "emails": [], "final_url": url}
 
+    if r.status_code in (401, 403, 406, 429, 503):
+        # bot protection on our server, not proof of a bad site: can't judge
+        return {"status": "Blocked (can't check)", "score": 0, "issues": [f"HTTP {r.status_code} to our checker"],
+                "emails": [], "final_url": r.url}
     if r.status_code >= 400:
         return {"status": f"Website error {r.status_code}", "score": 85,
                 "issues": [f"Website returns HTTP {r.status_code}"], "emails": [], "final_url": r.url}
