@@ -11,7 +11,8 @@ daily:
 
 # A lead is only kept if it passes ALL of these
 qualify:
-  min_budget_score: 6         # 1-10, AI judges budget from followers, reviews, branches, location, price level
+  min_budget_score: 5         # 1-10, from real signals: followers, reviews, branches, premium prices, premium area
+                              # (at least one signal other than the area is always required)
   require_phone_or_email: true   # a Facebook page alone is not enough
   min_followers: 5000         # if a follower count is known, it must be at least this (0 = off)
 

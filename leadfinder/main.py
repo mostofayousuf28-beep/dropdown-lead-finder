@@ -170,6 +170,7 @@ class Finder:
         results = self.s.query(f'"{name}" {city}', 8)
         results += self.s.query(f'"{name}" owner OR founder OR CEO OR "managing director"', 6)
         results += self.s.query(f'"{name}" {city} phone OR contact OR email', 5)
+        results += self.s.query(f'"{name}" {city} facebook followers reviews', 5)
         a = auditor.audit(c.get("website")) if c.get("website") else None
         prompt = prompts.ENRICH.format(
             name=name, category=c.get("category") or c["niche"], area=c.get("area") or "-",
@@ -228,8 +229,9 @@ class Finder:
             c["why"] = "may already have a website"; return False
         budget, signs = budget_score(c, e)
         e["budget_score"] = budget
-        if budget < q.get("min_budget_score", 0):
-            c["why"] = f"low budget {budget}/10"; return False
+        evidence = [x for x in signs if x not in ("premium area", "no size signals found")]
+        if budget < q.get("min_budget_score", 0) or not evidence:
+            c["why"] = f"low budget {budget}/10" + ("" if evidence else " (no proof of size)"); return False
         followers = num(e.get("followers"))
         if q.get("min_followers") and 0 < followers < q["min_followers"]:
             c["why"] = f"only {followers} followers"; return False
