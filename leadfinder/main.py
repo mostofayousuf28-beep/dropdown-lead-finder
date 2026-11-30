@@ -47,6 +47,40 @@ def num(x):
         return int(m.group().replace(",", "")) if m else 0
 
 
+PREMIUM_AREAS = ("gulshan", "banani", "baridhara", "bashundhara", "dhanmondi", "dohs", "niketan",
+                 "lalmatia", "uttara", "baily road", "purbachal")
+
+
+def truthy(x):
+    return str(x).strip().lower() in ("true", "yes", "1")
+
+
+def budget_score(c, e):
+    """Evidence-based 1-10 score: starts at 4, each real size signal adds points."""
+    score, signs = 4, []
+    f, r, b = num(e.get("followers")), num(e.get("reviews")), num(e.get("branches"))
+    if f >= 20000:
+        score += 2; signs.append(f"{f:,} followers")
+    elif f >= 5000:
+        score += 1; signs.append(f"{f:,} followers")
+    if r >= 200:
+        score += 2; signs.append(f"{r} reviews")
+    elif r >= 40:
+        score += 1; signs.append(f"{r} reviews")
+    if b >= 2:
+        score += 1; signs.append(f"{b} branches")
+    if truthy(e.get("premium")):
+        score += 1; signs.append("premium")
+    place = f"{c.get('area', '')} {c.get('slot_place', '')}".lower()
+    if any(a in place for a in PREMIUM_AREAS):
+        score += 1; signs.append("premium area")
+    if c.get("website") and c["audit"]["status"] not in ("No website", "Social page only"):
+        score += 1; signs.append("already paid for a site once")
+    if truthy(e.get("home_based")):
+        score -= 3; signs.append("home-based")
+    return max(1, min(score, 10)), signs or ["no size signals found"]
+
+
 # ---------------------------------------------------------------- planning
 class Planner:
     def __init__(self, cfg, rng):
@@ -192,7 +226,8 @@ class Finder:
             c["why"] = f"website OK or unknown ({a['status']})"; return False
         if a["status"] == "No website" and str(e.get("has_own_website", "")).lower() == "true":
             c["why"] = "may already have a website"; return False
-        budget = num(e.get("budget_score"))
+        budget, signs = budget_score(c, e)
+        e["budget_score"] = budget
         if budget < q.get("min_budget_score", 0):
             c["why"] = f"low budget {budget}/10"; return False
         followers = num(e.get("followers"))
@@ -203,7 +238,7 @@ class Finder:
             c["why"] = "no phone or email"; return False
         if not self.contactable(e):
             c["why"] = "no contact"; return False
-        c["why"] = f"budget {budget}/10: {e.get('budget_reason', '')}".strip(": ")
+        c["why"] = f"budget {budget}/10 ({', '.join(signs)})"
         return True
 
     def pitch(self, c):

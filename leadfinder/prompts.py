@@ -49,10 +49,11 @@ Tasks:
    WhatsApp, LinkedIn profile URL. Generic inboxes (info@, help@, support@, contact@, hello@, sales@,
    admin@) are NOT personal: put them only under "generic_email".
 4. Business contact: their public phone/WhatsApp number and email (generic is fine here).
-5. Budget check: can this business pay for a professional website (roughly USD 500+ / 50,000+ BDT)?
-   Use follower counts, review counts, branches, location, price level, years in business.
-   budget_score 1-10 (10 = clearly can pay, 1 = tiny home business). Give follower and review counts
-   as numbers if shown.
+5. Size signals, only from the text (use 0 / false when not shown, never guess):
+   followers = social media follower or like count; reviews = number of Google/Facebook/Tripadvisor
+   reviews; branches = number of outlets/branches; premium = true if prices, location or brand are
+   clearly upscale; home_based = true if it is clearly a home kitchen / one-person / page-only shop.
+   budget_reason = one short line with the evidence.
 6. has_own_website: true if the results show the business already has its own website domain.
 Rules: only report what appears in the text above. Do NOT guess or construct emails or phone numbers.
 Use null when not found.
@@ -61,7 +62,8 @@ Return ONLY a JSON object (no prose, no code fences):
 {{"website": "", "facebook": "", "instagram": "", "decision_maker": "", "role": "",
   "personal_email": "", "direct_phone": "", "linkedin": "", "generic_email": "",
   "business_phone": "", "has_own_website": false,
-  "followers": 0, "reviews": 0, "branches": 0, "budget_score": 0, "budget_reason": "short",
+  "followers": 0, "reviews": 0, "branches": 0, "premium": false, "home_based": false,
+  "budget_reason": "short",
   "sources": ["urls from the results you used"], "confidence": "high | medium | low", "notes": "short"}}
 """
 
